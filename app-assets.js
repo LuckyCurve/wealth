@@ -493,26 +493,27 @@ const TOOLTIP_CSS = 'border-radius:6px;padding:10px 14px;box-shadow:0 6px 18px v
 // ECharts canvas 不认 CSS 变量，字体族只能以字面量传给各图；集中一处，改字族只改这里。
 const CHART_FONT = '"IBM Plex Mono", monospace';
 
-// ECharts 按需加载：默认（消费）页不画图，首屏不必下载整包图表库。
-// 只在第一次 init 时加载；容器不可见（0 宽/高）既不加载也不 init——
-// 拿 0 去 init 才是把图做废的那一步（与 observeChartSize 同一约束）。
+// ECharts 按需加载：默认（消费）页不画图，首屏不必解析执行整包图表库。
+// 脚本随仓分发（vendor/echarts.min.js），不再走外部 CDN——慢网/离线也能渲染，
+// 首次进图表 Tab 不再卡在 1MB 下载上。失败只提示一次并允许下次重试。
+// 容器可见性由 chartApply 在 await 之后判定：加载期间可能已经切走，隐藏容器不得 init。
 let echartsLoading = null;
-function ensureEChartsReady(el) {
-  if (!el || el.clientWidth === 0 || el.clientHeight === 0) return Promise.resolve(false);
+function ensureEChartsReady() {
   if (window.echarts) return Promise.resolve(true);
   if (!echartsLoading) {
     echartsLoading = new Promise((resolve, reject) => {
       const s = document.createElement('script');
-      s.src = 'https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js';
-      s.onload = resolve;
-      s.onerror = () => { echartsLoading = null; reject(new Error('echarts-load-failed')); }; // 失败允许下次重试
+      s.src = 'vendor/echarts.min.js';
+      s.onload = () => (window.echarts ? resolve() : reject(new Error('echarts-missing')));
+      s.onerror = () => reject(new Error('echarts-load-failed'));
       document.head.appendChild(s);
+    }).then(() => true, () => {
+      echartsLoading = null; // 失败允许下次重试（并发调用共用同一次提示）
+      toast(i18n.t('图表组件加载失败'), 'error');
+      return false;
     });
   }
-  return echartsLoading.then(() => true, () => {
-    toast(i18n.t('图表组件加载失败'), 'error');
-    return false;
-  });
+  return echartsLoading;
 }
 // ========== 图表宿主：五张图共用同一段生命周期 ==========
 // 宿主守四条：按需加载 / 容器不可见不 init / init 后立刻登记尺寸 / 换数据前清强调态；监听器只在 init 注册一次。
@@ -523,12 +524,17 @@ function chartSlot(get, set) {
 async function chartApply(spec) {
   let chart = spec.slot.get();
   if (!chart) {
-    if (!(await ensureEChartsReady(spec.el))) return null;
-    if (spec.slot.get()) return spec.slot.get(); // 并发调用已经建好并画过
-    chart = echarts.init(spec.el);
-    observeChartSize(chart);
-    spec.slot.set(chart);
-    if (spec.wire) spec.wire(chart);
+    if (!(await ensureEChartsReady())) return null;
+    // 等库期间可能已切走：隐藏/未布局容器不得 init（0 尺寸实例做废）；
+    // 回来时 switchTab 会重新渲染。
+    if (!spec.el.clientWidth || !spec.el.clientHeight) return null;
+    chart = spec.slot.get(); // 并发调用可能已经建好
+    if (!chart) {
+      chart = echarts.init(spec.el);
+      observeChartSize(chart);
+      spec.slot.set(chart);
+      if (spec.wire) spec.wire(chart);
+    }
   }
   chart.dispatchAction({ type: 'downplay' });
   // 图表动画也进节奏系统（真库不认 prefers-reduced-motion）；判据在 logic.js chart.motion，这里只喂 CSS token。

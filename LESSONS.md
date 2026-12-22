@@ -76,6 +76,7 @@
   - **进 Tab 后的渲染排下一帧、跑之前再确认仍可见**（`afterTabPaint`）：原先各写一份 `setTimeout(…,100)`，固定睡眠到点就画——用户切过去又立刻切走时，图画进了已经 `display:none` 的容器，真实浏览器实测 `echarts.init` 出 0×0 实例。不可见就**不画也不补**：补渲染要按当时的主题画，会与「隐藏 Tab 下次进入时按新主题渲染」冲突。
 
 - **ECharts 单例** — 五个图表实例统一 `setOption(data, true)` 更新。
+  - **按需加载的库随仓分发（`vendor/echarts.min.js`），加载是异步时可见性要在 `await` 之后重验**：CDN 拉 1MB 期间用户切走，回来就直接在 `display:none` 容器上 `init`（真库压成 100×100）；而只在加载前判一次会误把首次进 Tab 当成「0 尺寸」直接放弃。宿主在 `await ensureEChartsReady()` 之后、`init` 之前重新判容器宽高；并发调用共享同一次加载，拿到实例后仍各自 `setOption`（不得早退跳过）。
   - **尺寸唯一来源是容器的可见尺寸**：每张图在 `init` 时 `observeChartSize`（`ResizeObserver`），不允许回到 `window resize` 统一 resize——它覆盖不到「切 Tab 的 `display` 翻转」这一种变化。容器不可见（0×0）时**不得** resize：拿 0 去 resize 才是把图做废的那一步，之后 `setOption` 也修不回来（真 ECharts 5 实测）。`ui-wiring` 数「`init` 紧跟 `observeChartSize`」防止新增图漏登记。
 
 - **图表空态与转义** — 所选维度无数据时显示空态而非空白画布；旭日图标签只显示名称，数值/占比在 tooltip；**tooltip 中插值的用户输入（资产名/标签等）必须转义，防存储型 XSS**。

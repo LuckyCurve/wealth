@@ -3323,6 +3323,16 @@ describe('UI 接线契约：开屏（落纸入场）', () => {
  * （用户报的「全屏再缩小后图不对」就是这么来的），漏登记一张不会有任何报错。
  */
 describe('UI 接线契约：图表尺寸同步', () => {
+  test('图表库随仓分发；等库期间切走后，回来前不得在隐藏容器 init（并发调用仍要 setOption）', () => {
+    const load = stripComments(fnSource('ensureEChartsReady'));
+    assert.match(load, /s\.src = 'vendor\/echarts\.min\.js'/, '图表库不再依赖外部 CDN（慢网/离线也要能渲染）');
+    assert.ok(fs.existsSync(path.join(__dirname, '..', 'vendor', 'echarts.min.js')), 'vendor/echarts.min.js 必须存在');
+    const apply = stripComments(fnSource('chartApply'));
+    assert.doesNotMatch(apply, /if \(spec\.slot\.get\(\)\) return spec\.slot\.get\(\)/, '并发调用不得跳过 setOption');
+    const afterAwait = apply.slice(apply.indexOf('await ensureEChartsReady'));
+    assert.match(afterAwait, /clientWidth[\s\S]*?clientHeight/, 'await 之后重新确认容器可见（加载期间可能已切走）');
+  });
+
   test('图表实例只在宿主里创建一次，且紧跟尺寸登记（新增第六张图不用再登记）', () => {
     const inits = (html.match(/echarts\.init\(/g) || []).length;
     assert.strictEqual(inits, 1, `init 只应在 chartApply 里出现（实得 ${inits}）`);
@@ -3660,7 +3670,6 @@ describe('UI 接线契约：导出全在本机', () => {
     const ALLOWED = [
       'https://cdn.tailwindcss.com',
       'https://cdn.jsdelivr.net/npm/flatpickr',
-      'https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js',
       'https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/cny.json',
       'https://fonts.googleapis.cn',
       'https://fonts.gstatic.cn',

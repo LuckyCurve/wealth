@@ -1468,6 +1468,35 @@ test.describe('图表初始化与空态', () => {
     await expect.poll(() => page.evaluate(() => (window.__echartsCalls ? window.__echartsCalls.init : []))).toContain('sunburst-chart');
   });
 
+  test('图表库还在加载时切走：不得在隐藏容器 init（回来再重画）', async ({ appPage: page }) => {
+    // 等待库的渲染挂起期间用户切走：旧实现 await 回来直接 echarts.init 到 display:none 的容器上。
+    await page.route('**/echarts*.js', async (route) => {
+      await new Promise((r) => setTimeout(r, 400));
+      await route.fallback();
+    });
+    const loading = page.waitForRequest((r) => /echarts/.test(r.url()));
+    await page.locator('#tabs-expenses .tab-btn[data-tab="expense-chart"]').click();
+    await loading;
+    await page.locator('#tabs-expenses .tab-btn[data-tab="expenses"]').click();
+    await expect.poll(() => page.evaluate(() => !!window.echarts)).toBe(true);
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    expect(
+      await page.evaluate(() => (window.__echartsCalls ? window.__echartsCalls.init.length : 0)),
+      '加载完成时容器已隐藏，不得 init'
+    ).toBe(0);
+    await page.locator('#tabs-expenses .tab-btn[data-tab="expense-chart"]').click();
+    await expect
+      .poll(() => page.evaluate(() => (window.__echartsCalls ? window.__echartsCalls.init : [])))
+      .toContain('expense-sunburst-chart');
+    const sizes = await page.evaluate(() => {
+      const el = document.getElementById('expense-sunburst-chart');
+      const inst = window.__echartsCalls.instances['expense-sunburst-chart'];
+      return { el: [el.clientWidth, el.clientHeight], inst: [inst.getWidth(), inst.getHeight()] };
+    });
+    expect(sizes.el[0] > 0 && sizes.el[1] > 0).toBe(true);
+    expect(sizes.inst).toEqual(sizes.el);
+  });
+
   test('旭日图空态：所选维度无数据时不留空白画布', async ({ page }) => {
     const s = sampleState();
     s.categories.push({ id: 'cat-empty', name: '空维度', builtin: false, tags: ['甲', '乙'] });

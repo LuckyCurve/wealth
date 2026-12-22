@@ -10,7 +10,7 @@
 <!-- 首帧引导（开屏两态 + 暗色）必须是阻塞脚本：defer 会晚一帧，先看见内容再跳一下。 -->
 <script src="boot.js"></script>
 <script src="https://cdn.tailwindcss.com"></script>
-<!-- 图表库按需加载（见 ensureEChartsReady）：默认页不画图，首屏不下载 ~420KB。
+<!-- 图表库按需加载（见 ensureEChartsReady）：默认页不画图，首屏不解析 vendor/echarts.min.js。
      日期选择器不参与首屏渲染：defer 让它们不阻塞解析/首绘。 -->
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
 <script defer src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
