@@ -3013,6 +3013,49 @@ test.describe('分布图的构成清单（与图同源）', () => {
     await expect.poll(() => page.evaluate(() => window.__echartsCalls.sunburstData)).toEqual(['CNY', 'HKD']);
   });
 
+  test('消费分布：旭日/桑基切换，桑基三列都标百分比且清单仍可下钻', async ({ appPage: page }) => {
+    await page.locator('#tabs-expenses .tab-btn[data-tab="expense-chart"]').click();
+    await expect.poll(() => page.evaluate(() => window.__echartsCalls && window.__echartsCalls.lastSeries && window.__echartsCalls.lastSeries[0] && window.__echartsCalls.lastSeries[0].type)).toBe('sunburst');
+    await expect(page.locator('#expense-chart-type-sunburst')).toHaveClass(/active/);
+    await expect(page.locator('#expense-chart-type-sankey')).not.toHaveClass(/active/);
+    await page.selectOption('#expense-chart-month-select', '2026-01');
+
+    await page.locator('#expense-chart-type-sankey').click();
+    await expect.poll(() => page.evaluate(() => window.__echartsCalls && window.__echartsCalls.lastSeries && window.__echartsCalls.lastSeries[0] && window.__echartsCalls.lastSeries[0].type)).toBe('sankey');
+    await expect(page.locator('#expense-chart-type-sankey')).toHaveClass(/active/);
+    await expect(page.locator('#expense-chart-type-sunburst')).not.toHaveClass(/active/);
+
+    const sankey = await page.evaluate(() => {
+      const s = window.__echartsCalls.lastSeries[0];
+      const label = s.label.formatter;
+      return {
+        depths: s.data.map((n) => n.depth),
+        labels: s.data.map((n) => label({ name: n.name })),
+        links: s.links.length,
+        values: s.links.map((l) => l.value),
+      };
+    });
+    expect(sankey.depths).toEqual([0, 1, 2, 1, 2]);
+    expect(sankey.labels).toEqual(['100%', '微信 2.7%', '午餐 2.7%', '支付宝 97.3%', '房租 97.3%']);
+    expect(sankey.links).toBe(4);
+    expect(sankey.values.reduce((a, b) => a + b, 0)).toBeCloseTo(88.5 * 2 + 3200 * 2 + 0, 0);
+
+    // 清单与下钻在桑基模式下照旧：点第一行（支付宝）只剩该分类，返回条回全量
+    await expect(page.locator('#expense-chart-legend .chart-legend-row').first()).toBeVisible();
+    await page.locator('#expense-chart-legend .chart-legend-row').first().click();
+    await expect(page.locator('#expense-chart-total')).toHaveText('¥3,200.00');
+    await expect.poll(() => page.evaluate(() => {
+      const s = window.__echartsCalls.lastSeries[0];
+      return s.data.map((n) => s.label.formatter({ name: n.name }));
+    })).toEqual(['100%', '支付宝 100.0%', '房租 100.0%']);
+    await page.locator('#expense-chart-legend-head .legend-back').click();
+    await expect(page.locator('#expense-chart-total')).toHaveText('¥3,288.50');
+
+    await page.locator('#expense-chart-type-sunburst').click();
+    await expect.poll(() => page.evaluate(() => window.__echartsCalls.lastSeries[0].type)).toBe('sunburst');
+    await expect(page.locator('#expense-chart-legend .chart-legend-row')).toHaveCount(2);
+  });
+
   test('消费分布：清单随月份筛选联动（切月后金额跟着变）', async ({ appPage: page }) => {
     await page.locator('#tabs-expenses .tab-btn[data-tab="expense-chart"]').click();
     await expect(page.locator('#expense-chart-legend .chart-legend-row').first()).toBeVisible();

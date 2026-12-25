@@ -35,6 +35,8 @@
     '收益测算': 'Income',
     '消费记录': 'Expenses',
     '消费分布': 'Distribution',
+    '旭日': 'Sunburst',
+    '桑基': 'Sankey',
     '消费趋势': 'Trends',
     '结构视图': 'Structure',
     '趋势分析': 'Trend',

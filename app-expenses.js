@@ -313,6 +313,12 @@ function expenseCatColor(catId, tagName) {
 
 // ========== EXPENSE CHART ==========
 let expenseChart = null;
+let expenseChartMode = 'sunburst';
+
+function setExpenseChartMode(mode) {
+  expenseChartMode = mode;
+  setSegMode('expense-chart-type-sunburst', 'expense-chart-type-sankey', mode, 'sunburst', 'sankey', renderExpenseChart);
+}
 
 function populateExpenseChartSelects() {
   fillCategorySelect('expense-chart-category-select', state.expenseCategories);
@@ -378,15 +384,26 @@ async function renderExpenseChart() {
   renderChartTotal(totalEl, view.total);
 
   const th = chartTheme();
+  const isSankey = expenseChartMode === 'sankey';
+  const sankey = isSankey ? chartData.buildSankeyData(view.data, view.total) : null;
+  // 桑基名称格宽按图纸宽度算：中列标签到右列节点只剩 plot/2 - nodeWidth，
+  // 留给序号最长「100.0%」约 40px 与两段间隙，否则窄屏上中列与右列标签会贴到一起
+  const chartW = chartEl.clientWidth || 520;
+  const labelFont = chartW < 480 ? 9 : 11;
+  const labelMaxPx = Math.max(28, Math.min(80, Math.round(chartW * 0.32 - labelFont * 5.7)));
+  const option = isSankey
+    ? buildSankeyOption(sankey, p => sankeyTooltipContent(p, th, sankey), labelMaxPx, labelFont)
+    : buildSunburstOption(view.data, p => sunburstTooltipContent(p, th, view.total));
   if (!(await chartApply({
     slot: chartSlot(() => expenseChart, v => expenseChart = v),
     el: chartEl,
     wire: c => wireSunburstDrill(c, 'expense-chart-legend'),
-    option: buildSunburstOption(view.data, p => sunburstTooltipContent(p, th, view.total)),
+    option,
   }))) return;
   // 重绘回调登记的是**整个渲染函数**：下钻既换清单也换图，只重绘清单会让图留在上一层
   sunburstRerender['expense-chart-legend'] = renderExpenseChart;
-  renderSunburstLegend('expense-chart-legend', view.data, view.total, expenseChart);
+  // 桑基节点自带名称与占比，清单行仍可下钻；悬停高亮只在旭日图有对应的扁树下标
+  renderSunburstLegend('expense-chart-legend', view.data, view.total, isSankey ? null : expenseChart);
 }
 
 // ========== EXPENSE TREND ==========

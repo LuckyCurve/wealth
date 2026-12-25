@@ -944,6 +944,48 @@ function sunburstTooltipContent(p, th, total, opts) {
   return `<b>${arrow}${text.esc(p.name)}</b><br/><span style="color:${th.muted}">${amount} · ${opts.pctLabel || ''}${pct}%</span>`;
 }
 
+function sankeyTooltipContent(p, th, sankey) {
+  const node = sankey && Array.isArray(sankey.nodes) ? sankey.nodes.find(n => n && n.name === (p && p.name)) : null;
+  if (!node) return '';
+  const name = node.depth === 0 ? i18n.t('合计') : text.esc(node.display);
+  const head = node.depth === 2 && node.parent ? text.esc(node.parent) + ' › ' + name : name;
+  const pct = node.depth === 0 ? '100' : node.pct;
+  return `<b>${head}</b><br/><span style="color:${th.muted}">${money.formatCNY(node.value)} · ${i18n.t('占比 ')}${pct}%</span>`;
+}
+
+function buildSankeyOption(sankey, tooltipFormatter, maxLabelPx, fontSize) {
+  const th = chartTheme();
+  const meta = {};
+  (sankey.nodes || []).forEach(n => { meta[n.name] = n; });
+  const labelWidth = Number(maxLabelPx) > 0 ? Number(maxLabelPx) : 80;
+  const labelFont = Number(fontSize) > 0 ? Number(fontSize) : 11;
+  const labelOf = (p) => {
+    const n = meta[p && p.name];
+    if (!n) return (p && p.name) || '';
+    if (n.depth === 0) return n.display;
+    // 最右列后面没有下一列压着，可比中列多占用约一个字宽
+    const width = n.depth === 2 ? Math.min(80, labelWidth + Math.round(labelFont * 1.3)) : labelWidth;
+    return text.truncateLabel(n.display, labelFont, width) + ' ' + n.pct + '%';
+  };
+  return {
+    backgroundColor: 'transparent',
+    tooltip: { ...chartTooltipBase(th), formatter: tooltipFormatter },
+    series: [{
+      type: 'sankey',
+      left: '4%', right: '32%', top: '4%', bottom: '4%',
+      nodeWidth: 12, nodeGap: 10, layoutIterations: 0,
+      emphasis: { focus: 'adjacency' },
+      label: { position: 'right', color: th.fg, fontFamily: CHART_FONT, fontSize: labelFont, formatter: labelOf },
+      lineStyle: { color: 'gradient', opacity: 0.24, curveness: 0.5 },
+      data: (sankey.nodes || []).map(n => ({
+        name: n.name, depth: n.depth, value: n.value,
+        itemStyle: { color: n.color || (n.depth === 0 ? th.fg : th.muted), borderWidth: 0 },
+      })),
+      links: sankey.links || [],
+    }],
+  };
+}
+
 function buildSunburstOption(data, tooltipFormatter) {
   const th = chartTheme();
   return {

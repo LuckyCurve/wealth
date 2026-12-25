@@ -125,6 +125,7 @@ async function stubExternal(page, rates) {
           // 记录旭日图实际喂进去的数据节点名（顶层）。这是「图本身下没下钻」唯一可观察的证据：
           // 下钻 = 只喂选中那一个分类，返回 = 又喂回全量。不记录就只能验清单、验不到图。
           const series = (opt && opt.series) || [];
+          window.__echartsCalls.lastSeries = series;
           series.forEach(function (s) {
             if (s && s.type === 'sunburst') {
               window.__echartsCalls.sunburstData = (s.data || []).map(function (n) { return n && n.name; });

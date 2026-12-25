@@ -972,6 +972,67 @@ describe('图表数据构造 buildSunburstData / pctStr / percentSeriesData', ()
     ]);
   });
 
+  test('buildSankeyData 三列：100% 根 → 分类 → 明细，占比分母同为全局合计', () => {
+    const data = [
+      { name: '餐饮', itemStyle: { color: '#aa0000' }, children: [
+        { name: '午餐', value: 30, itemStyle: { color: '#aa0001' } },
+        { name: '晚餐', value: 10, itemStyle: { color: '#aa0002' } },
+      ] },
+      { name: '交通', itemStyle: { color: '#00bb00' }, children: [
+        { name: '地铁', value: 60, itemStyle: { color: '#00bb01' } },
+      ] },
+    ];
+    const out = L.chartData.buildSankeyData(data, 100);
+    assert.strictEqual(out.total, 100);
+    assert.deepStrictEqual(out.nodes.map(n => [n.depth, n.display, n.pct, n.value]), [
+      [0, '100%', '100', 100],
+      [1, '餐饮', '40.0', 40],
+      [2, '午餐', '30.0', 30],
+      [2, '晚餐', '10.0', 10],
+      [1, '交通', '60.0', 60],
+      [2, '地铁', '60.0', 60],
+    ]);
+    assert.strictEqual(out.nodes[0].color, null, '根节点不带分类色，由 option 用主题墨色');
+    assert.strictEqual(out.nodes[1].color, '#aa0000');
+    assert.strictEqual(out.nodes[2].color, '#aa0001');
+    assert.strictEqual(out.links.length, 5);
+    assert.deepStrictEqual(
+      out.links.map(l => [l.source, l.target, l.value]),
+      [
+        ['total', out.nodes[1].name, 40],
+        [out.nodes[1].name, out.nodes[2].name, 30],
+        [out.nodes[1].name, out.nodes[3].name, 10],
+        ['total', out.nodes[4].name, 60],
+        [out.nodes[4].name, out.nodes[5].name, 60],
+      ]);
+  });
+
+  test('buildSankeyData 同名明细在不同分类下各占一个节点（节点名唯一，显示名保留）', () => {
+    const data = [
+      { name: 'A', children: [{ name: '同名', value: 30 }] },
+      { name: 'B', children: [{ name: '同名', value: 70 }] },
+    ];
+    const out = L.chartData.buildSankeyData(data, 100);
+    const names = out.nodes.map(n => n.name);
+    assert.strictEqual(new Set(names).size, names.length, 'ECharts 按 name 认节点，重名会被并成一个');
+    assert.deepStrictEqual(out.nodes.filter(n => n.depth === 2).map(n => n.display), ['同名', '同名']);
+    assert.strictEqual(out.nodes[2].parent, 'A');
+    assert.strictEqual(out.nodes[4].parent, 'B');
+  });
+
+  test('buildSankeyData 边界：total 缺省按数据求和 / 空数据只剩根 / 脏入参不抛错', () => {
+    const data = [{ name: 'A', children: [{ name: 'x', value: 25 }] }];
+    const auto = L.chartData.buildSankeyData(data, 0);
+    assert.strictEqual(auto.total, 25);
+    assert.strictEqual(auto.nodes[1].pct, '100.0');
+    assert.strictEqual(auto.nodes[2].pct, '100.0');
+    assert.deepStrictEqual(L.chartData.buildSankeyData([], 0).links, []);
+    assert.deepStrictEqual(L.chartData.buildSankeyData([], 0).nodes.map(n => n.depth), [0]);
+    assert.strictEqual(L.chartData.buildSankeyData(null, 0).nodes.length, 1);
+    const weird = L.chartData.buildSankeyData([{ name: '无子项' }], 10);
+    assert.deepStrictEqual(weird.links.map(l => l.value), [0]);
+  });
+
   test('nodeValue 边界：叶子取自身值 / 无 value 无 children 归零 / 字符串值不予采纳', () => {
     assert.strictEqual(L.chartData.nodeValue({ value: 12 }), 12);
     assert.strictEqual(L.chartData.nodeValue({ value: 0 }), 0, 'value 为 0 是合法值，不该被当成缺失');

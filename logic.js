@@ -2032,6 +2032,37 @@
     return 0;
   }
 
+  // 桑基图三列数据：100% 合计 → 分类 → 明细。节点 name 必须全局唯一（ECharts 按 name 认节点，
+  // 同名明细分属不同分类、或分类与该分类下明细同名时会被并成一个），显示名与占比另存。
+  // 占比分母一律取合计（与左侧 100% 同源）；total 缺省时由数据自身求和。
+  function buildSankeyData(data, total) {
+    const list = Array.isArray(data) ? data : [];
+    const sum = Number(total) > 0 ? Number(total) : list.reduce((s, n) => s + nodeValue(n), 0);
+    const nodes = [{ name: 'total', depth: 0, display: '100%', pct: '100', value: sum, color: null, parent: '' }];
+    const links = [];
+    list.forEach((cat, ci) => {
+      const catId = 'c' + ci;
+      const cv = nodeValue(cat);
+      const catName = (cat && cat.name) || '';
+      nodes.push({
+        name: catId, depth: 1, display: catName, pct: pctStr(cv, sum), value: cv,
+        color: (cat && cat.itemStyle && cat.itemStyle.color) || null, parent: '',
+      });
+      links.push({ source: 'total', target: catId, value: cv });
+      const kids = (cat && Array.isArray(cat.children)) ? cat.children : [];
+      kids.forEach((kid, ki) => {
+        const kidId = catId + '-' + ki;
+        const kv = nodeValue(kid);
+        nodes.push({
+          name: kidId, depth: 2, display: (kid && kid.name) || '', pct: pctStr(kv, sum), value: kv,
+          color: (kid && kid.itemStyle && kid.itemStyle.color) || null, parent: catName,
+        });
+        links.push({ source: catId, target: kidId, value: kv });
+      });
+    });
+    return { nodes, links, total: sum };
+  }
+
   function sunburstNodePath(data, catIdx, childIdx) {
     const list = data || [];
     if (!Number.isInteger(catIdx) || catIdx < 0 || catIdx >= list.length) return null;
@@ -2451,6 +2482,7 @@
     },
     chartData: {
       buildSunburstData,
+      buildSankeyData,
       nodeValue,
       childCount,
       sunburstLegendRows,

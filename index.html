@@ -458,6 +458,10 @@
         <div id="expense-chart-toolbar" class="toolbar">
           <select id="expense-chart-month-select" onchange="renderExpenseChart()" class="select-field" aria-label="消费分布月份" data-i18n-aria-label="消费分布月份"></select>
           <select id="expense-chart-category-select" onchange="renderExpenseChart()" class="select-field" aria-label="消费分布分类维度" data-i18n-aria-label="消费分布分类维度"></select>
+          <div id="expense-chart-type-toggle" class="seg-control">
+            <button type="button" id="expense-chart-type-sunburst" onclick="setExpenseChartMode('sunburst')" class="seg-btn active" data-i18n="旭日">旭日</button>
+            <button type="button" id="expense-chart-type-sankey" onclick="setExpenseChartMode('sankey')" class="seg-btn" data-i18n="桑基">桑基</button>
+          </div>
         </div>
       </div>
       <div class="card">
