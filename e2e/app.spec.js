@@ -1537,6 +1537,7 @@ test.describe('图表初始化与空态', () => {
     await gotoAssetsTab(page, 'chart');
     await expect(page.locator('#chart-empty')).toBeVisible();
     await expect(page.locator('#chart-category-select')).toBeHidden();
+    await expect(page.locator('#chart-type-toggle')).toBeHidden();
   });
 
   test('窄屏历史净值：迷你差额条收起，精确金额仍保留', async ({ page }) => {
@@ -3011,6 +3012,44 @@ test.describe('分布图的构成清单（与图同源）', () => {
     });
     await expect.poll(head).toBe('构成');
     await expect.poll(() => page.evaluate(() => window.__echartsCalls.sunburstData)).toEqual(['CNY', 'HKD']);
+  });
+
+  test('资产分布：旭日/桑基切换，桑基三列都标百分比且清单仍可下钻', async ({ appPage: page }) => {
+    await gotoAssets(page, 'chart');
+    await expect.poll(() => page.evaluate(() => window.__echartsCalls && window.__echartsCalls.lastSeries && window.__echartsCalls.lastSeries[0] && window.__echartsCalls.lastSeries[0].type)).toBe('sunburst');
+    await expect(page.locator('#chart-type-sunburst')).toHaveClass(/active/);
+    await expect(page.locator('#chart-type-sankey')).not.toHaveClass(/active/);
+
+    await page.locator('#chart-type-sankey').click();
+    await expect.poll(() => page.evaluate(() => window.__echartsCalls && window.__echartsCalls.lastSeries && window.__echartsCalls.lastSeries[0] && window.__echartsCalls.lastSeries[0].type)).toBe('sankey');
+    await expect(page.locator('#chart-type-sankey')).toHaveClass(/active/);
+    await expect(page.locator('#chart-type-sunburst')).not.toHaveClass(/active/);
+
+    const sankey = await page.evaluate(() => {
+      const s = window.__echartsCalls.lastSeries[0];
+      const label = s.label.formatter;
+      return {
+        depths: s.data.map((n) => n.depth),
+        labels: s.data.map((n) => label({ name: n.name })),
+        links: s.links.length,
+      };
+    });
+    expect(sankey.depths).toEqual([0, 1, 2, 2, 1, 2]);
+    expect(sankey.labels).toEqual(['100%', 'CNY 70.5%', '招商银行活期 27.1%', '沪深300指数 43.4%', 'HKD 29.5%', '汇丰香港储蓄 29.5%']);
+    expect(sankey.links).toBe(5);
+
+    await page.locator('#chart-legend .chart-legend-row').first().click();
+    await expect(page.locator('#chart-total')).toHaveText('¥130,000.00');
+    await expect.poll(() => page.evaluate(() => {
+      const s = window.__echartsCalls.lastSeries[0];
+      return s.data.map((n) => s.label.formatter({ name: n.name }));
+    })).toEqual(['100%', 'CNY 100.0%', '招商银行活期 38.5%', '沪深300指数 61.5%']);
+    await page.locator('#chart-legend-head .legend-back').click();
+    await expect(page.locator('#chart-total')).toHaveText('¥184,347.83');
+
+    await page.locator('#chart-type-sunburst').click();
+    await expect.poll(() => page.evaluate(() => window.__echartsCalls.lastSeries[0].type)).toBe('sunburst');
+    await expect(page.locator('#chart-legend .chart-legend-row')).toHaveCount(2);
   });
 
   test('消费分布：旭日/桑基切换，桑基三列都标百分比且清单仍可下钻', async ({ appPage: page }) => {

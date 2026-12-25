@@ -10,9 +10,18 @@ function fillCategorySelect(selId, cats) {
   if (current && sel.querySelector(`option[value="${current}"]`)) sel.value = current;
 }
 
+let assetChartMode = 'sunburst';
+
+function setAssetChartMode(mode) {
+  assetChartMode = mode;
+  setSegMode('chart-type-sunburst', 'chart-type-sankey', mode, 'sunburst', 'sankey', renderChart);
+}
+
 async function renderChart() {
   const catSel = document.getElementById('chart-category-select');
   const hasAssets = state.assets.length > 0;
+  const toolbarEl = document.getElementById('chart-toolbar');
+  if (toolbarEl) toolbarEl.style.display = hasAssets ? '' : 'none';
   if (catSel) catSel.style.display = hasAssets ? '' : 'none';
   const catId = document.getElementById('chart-category-select').value;
   if (!catId) return;
@@ -59,15 +68,20 @@ async function renderChart() {
   renderChartTotal(totalEl, view.total);
 
   const th = chartTheme();
+  const isSankey = assetChartMode === 'sankey';
+  const sankey = isSankey ? chartData.buildSankeyData(view.data, view.total) : null;
+  const option = isSankey
+    ? buildSankeyOption(sankey, p => sankeyTooltipContent(p, th, sankey), chartEl.clientWidth)
+    : buildSunburstOption(view.data, p => sunburstTooltipContent(p, th, view.total));
   if (!(await chartApply({
     slot: chartSlot(() => chart, v => chart = v),
     el: chartEl,
     wire: c => wireSunburstDrill(c, 'chart-legend'),
-    option: buildSunburstOption(view.data, p => sunburstTooltipContent(p, th, view.total)),
+    option,
   }))) return;
   // 重绘回调登记的是**整个渲染函数**：下钻既换清单也换图，只重绘清单会让图留在上一层
   sunburstRerender['chart-legend'] = renderChart;
-  renderSunburstLegend('chart-legend', view.data, view.total, chart);
+  renderSunburstLegend('chart-legend', view.data, view.total, isSankey ? null : chart);
 }
 
 // ========== HISTORY SNAPSHOTS ==========

@@ -386,13 +386,8 @@ async function renderExpenseChart() {
   const th = chartTheme();
   const isSankey = expenseChartMode === 'sankey';
   const sankey = isSankey ? chartData.buildSankeyData(view.data, view.total) : null;
-  // 桑基名称格宽按图纸宽度算：中列标签到右列节点只剩 plot/2 - nodeWidth，
-  // 留给序号最长「100.0%」约 40px 与两段间隙，否则窄屏上中列与右列标签会贴到一起
-  const chartW = chartEl.clientWidth || 520;
-  const labelFont = chartW < 480 ? 9 : 11;
-  const labelMaxPx = Math.max(28, Math.min(80, Math.round(chartW * 0.32 - labelFont * 5.7)));
   const option = isSankey
-    ? buildSankeyOption(sankey, p => sankeyTooltipContent(p, th, sankey), labelMaxPx, labelFont)
+    ? buildSankeyOption(sankey, p => sankeyTooltipContent(p, th, sankey), chartEl.clientWidth)
     : buildSunburstOption(view.data, p => sunburstTooltipContent(p, th, view.total));
   if (!(await chartApply({
     slot: chartSlot(() => expenseChart, v => expenseChart = v),

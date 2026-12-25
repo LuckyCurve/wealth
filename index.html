@@ -202,8 +202,14 @@
         <h2 class="font-display" data-i18n="资产分布">资产分布</h2>
         <p class="sub" data-i18n="按分类维度查看资产分布（已换算 CNY）">按分类维度查看资产分布（已换算 CNY）</p>
       </div>
-      <select id="chart-category-select" onchange="renderChart()" class="select-field" aria-label="资产分布分类维度" data-i18n-aria-label="资产分布分类维度">
-      </select>
+      <div id="chart-toolbar" class="toolbar">
+        <select id="chart-category-select" onchange="renderChart()" class="select-field" aria-label="资产分布分类维度" data-i18n-aria-label="资产分布分类维度">
+        </select>
+        <div id="chart-type-toggle" class="seg-control">
+          <button type="button" id="chart-type-sunburst" onclick="setAssetChartMode('sunburst')" class="seg-btn active" data-i18n="旭日">旭日</button>
+          <button type="button" id="chart-type-sankey" onclick="setAssetChartMode('sankey')" class="seg-btn" data-i18n="桑基">桑基</button>
+        </div>
+      </div>
     </div>
     <div class="card">
       <p class="chart-total" id="chart-total"></p>

@@ -953,12 +953,15 @@ function sankeyTooltipContent(p, th, sankey) {
   return `<b>${head}</b><br/><span style="color:${th.muted}">${money.formatCNY(node.value)} · ${i18n.t('占比 ')}${pct}%</span>`;
 }
 
-function buildSankeyOption(sankey, tooltipFormatter, maxLabelPx, fontSize) {
+function buildSankeyOption(sankey, tooltipFormatter, chartW) {
   const th = chartTheme();
   const meta = {};
   (sankey.nodes || []).forEach(n => { meta[n.name] = n; });
-  const labelWidth = Number(maxLabelPx) > 0 ? Number(maxLabelPx) : 80;
-  const labelFont = Number(fontSize) > 0 ? Number(fontSize) : 11;
+  // 名称格宽按图纸宽度算：中列标签到右列节点只剩 plot/2 - nodeWidth，
+  // 留给序号最长「100.0%」约 40px 与两段间隙，否则窄屏上中列与右列标签会贴到一起
+  const w = Number(chartW) > 0 ? Number(chartW) : 520;
+  const labelFont = w < 480 ? 9 : 11;
+  const labelWidth = Math.max(28, Math.min(80, Math.round(w * 0.32 - labelFont * 5.7)));
   const labelOf = (p) => {
     const n = meta[p && p.name];
     if (!n) return (p && p.name) || '';
