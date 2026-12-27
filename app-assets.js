@@ -587,9 +587,10 @@ function showChartOrEmpty(chartEl, emptyEl, show) {
   emptyEl.style.display = show ? 'none' : '';
 }
 
-// 分布图右侧构成清单（两张旭日图共用）：数据与占比口径在 logic.js，这里只管 DOM。
-// total 必须与 tooltip 是同一个变量；悬停清单行高亮对应扇区——两栏是同一张量表。
-function renderSunburstLegend(elId, data, total, chartObj) {
+// 分布图右侧构成清单（旭日与桑基共用）：数据与占比口径在 logic.js，这里只管 DOM。
+// total 必须与 tooltip 是同一个变量；悬停清单行高亮对应扇区/节点——两栏是同一张量表。
+// sankey 非空时悬停高亮用桑基节点下标（index 在 sankey.nodes 里），不再走旭日的扁树下标。
+function renderSunburstLegend(elId, data, total, chartObj, sankey) {
   const el = document.getElementById(elId);
   if (!el) return;
   const selected = sunburstLegendSel[elId] || null;
@@ -617,8 +618,18 @@ function renderSunburstLegend(elId, data, total, chartObj) {
     const n = nodeOf(r);
     return (n && n.itemStyle && n.itemStyle.color) || 'transparent';
   };
+  // 悬停高亮的 dataIndex：旭日是扁树下标；桑基是节点在 sankey.nodes 里的下标
+  // （根=0、分类=c{idx}、明细=c0-{idx}——与 buildSankeyData 的命名同一口径）。
+  const hoverIndexOf = (r) => {
+    if (!sankey) {
+      return chartData.sunburstNodePath(data, atTop ? r.idx : data.findIndex(n => n && n.name === r.path[0]), atTop ? null : r.idx);
+    }
+    const key = atTop ? 'c' + r.idx : 'c0-' + r.idx;
+    const i = (sankey.nodes || []).findIndex(n => n && n.name === key);
+    return i >= 0 ? i : null;
+  };
   el.innerHTML = rows.map((r) => {
-    const flat = chartData.sunburstNodePath(data, atTop ? r.idx : data.findIndex(n => n && n.name === r.path[0]), atTop ? null : r.idx);
+    const flat = hoverIndexOf(r);
     // 只有顶层行会带你去别处（下钻），故只有它给可点语义。
     // 明细行随鼠标高亮扇区是「看着这里」而不是导航，不必占 Tab 序——
     // 可点就要键盘可达，不可点就不该抢焦点。
@@ -680,6 +691,14 @@ function drillSunburst(elId, catName) {
 function wireSunburstDrill(chartObj, elId) {
   if (!chartObj) return;
   chartObj.on('click', (p) => {
+    // 桑基：点中间列分类节点下钻，再点一次返回全景（与旭日扇区同一口径）；
+    // 根节点（100%）与最右列明细都不进——旭日也只有内/外环那一层可点。
+    if (p && p.seriesType === 'sankey' && p.dataType === 'node') {
+      const d = p.data || {};
+      if (d.depth !== 1 || !d.display) return;
+      drillSunburst(elId, d.display === (sunburstLegendSel[elId] || null) ? null : d.display);
+      return;
+    }
     const path = p.treePathInfo || [];
     const node = path[1];
     if (path.length !== 2 || !node) return;
@@ -1016,7 +1035,8 @@ function buildSankeyOption(sankey, tooltipFormatter, chartW) {
       label: { position: 'right', color: th.fg, fontFamily: CHART_FONT, fontSize: labelFont, formatter: labelOf },
       lineStyle: { color: 'gradient', opacity: 0.24, curveness: 0.5 },
       data: (sankey.nodes || []).map(n => ({
-        name: n.name, depth: n.depth, value: n.value,
+        // display 随节点带进 ECharts：点击事件里的 p.data 只有原始数据项，没有它就只能拿到 c1 这种 id
+        name: n.name, display: n.display, depth: n.depth, value: n.value,
         itemStyle: { color: n.color || (n.depth === 0 ? th.fg : th.muted), borderWidth: 0 },
       })),
       links: sankey.links || [],

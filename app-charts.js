@@ -82,7 +82,7 @@ async function renderChart() {
   }))) return;
   // 重绘回调登记的是**整个渲染函数**：下钻既换清单也换图，只重绘清单会让图留在上一层
   sunburstRerender['chart-legend'] = renderChart;
-  renderSunburstLegend('chart-legend', view.data, view.total, isSankey ? null : chart);
+  renderSunburstLegend('chart-legend', view.data, view.total, chart, sankey);
 }
 
 // ========== HISTORY SNAPSHOTS ==========

@@ -3210,6 +3210,48 @@ test.describe('分布图的构成清单（与图同源）', () => {
     expect(backH.h, '切回旭日要恢复 1:1 方图').toBe(backH.w);
   });
 
+  test('桑基照旭日逻辑：悬停清单高亮对应节点，点图上分类节点下钻/再点返回', async ({ appPage: page }) => {
+    await page.locator('#tabs-expenses .tab-btn[data-tab="expense-chart"]').click();
+    await expect(page.locator('#expense-chart-legend .chart-legend-row').first()).toBeVisible();
+    await page.selectOption('#expense-chart-month-select', '2026-01');
+    await page.locator('#expense-chart-type-sankey').click();
+    await expect.poll(() => page.evaluate(() => window.__echartsCalls && window.__echartsCalls.lastSeries && window.__echartsCalls.lastSeries[0] && window.__echartsCalls.lastSeries[0].type)).toBe('sankey');
+    // 节点顺序：total=0, c0(微信)=1, c0-0=2, c1(支付宝)=3, c1-0=4
+    await expect.poll(() => page.evaluate(() => window.__echartsCalls.lastSeries[0].data.map((n) => n.name))).toEqual(['total', 'c0', 'c0-0', 'c1', 'c1-0']);
+
+    const dispatched = () => page.evaluate(() =>
+      (window.__echartsCalls.dispatch || []).filter((d) => d.id === 'expense-sunburst-chart').map((d) => d.action));
+    await page.evaluate(() => { window.__echartsCalls.dispatch.length = 0; });
+    // 悬停清单第一行（支付宝，idx=1）：必须高亮桑基里对应的分类节点下标 3（不是旭日扁树下标）
+    await page.locator('#expense-chart-legend .chart-legend-row').first().hover();
+    await expect.poll(dispatched).toEqual([{ type: 'highlight', seriesIndex: 0, dataIndex: 3 }]);
+    await page.mouse.move(0, 0);
+    await expect.poll(dispatched).toEqual([
+      { type: 'highlight', seriesIndex: 0, dataIndex: 3 },
+      { type: 'downplay', seriesIndex: 0, dataIndex: 3 },
+    ]);
+
+    // 点图上分类节点（左边的桑基色块）也能下钻；再点一次返回全景
+    const clickNode = () => page.evaluate(() => {
+      const chart = window.__echartsCalls.instances['expense-sunburst-chart'];
+      chart.dispatchAction({ type: 'click', seriesType: 'sankey', dataType: 'node', name: 'c1', dataIndex: 3, data: { name: 'c1', display: '支付宝', depth: 1 } });
+    });
+    await clickNode();
+    await expect.poll(() => page.locator('#expense-chart-total').textContent()).toBe('¥3,200.00');
+    await expect.poll(() => page.evaluate(() => window.__echartsCalls.lastSeries[0].data.map((n) => n.name))).toEqual(['total', 'c0', 'c0-0']);
+    await clickNode();
+    await expect.poll(() => page.locator('#expense-chart-total').textContent()).toBe('¥3,288.50');
+    await expect.poll(() => page.evaluate(() => window.__echartsCalls.lastSeries[0].data.map((n) => n.name))).toEqual(['total', 'c0', 'c0-0', 'c1', 'c1-0']);
+
+    // 根（depth 0）与明细（depth 2）点击不下钻（与旭日内/外环同一口径）
+    await page.evaluate(() => {
+      const chart = window.__echartsCalls.instances['expense-sunburst-chart'];
+      chart.dispatchAction({ type: 'click', seriesType: 'sankey', dataType: 'node', name: 'total', dataIndex: 0, data: { name: 'total', display: '100%', depth: 0 } });
+      chart.dispatchAction({ type: 'click', seriesType: 'sankey', dataType: 'node', name: 'c0-0', dataIndex: 2, data: { name: 'c0-0', display: '午餐', depth: 2 } });
+    });
+    await expect(page.locator('#expense-chart-total')).toHaveText('¥3,288.50');
+  });
+
   test('消费分布：清单随月份筛选联动（切月后金额跟着变）', async ({ appPage: page }) => {
     await page.locator('#tabs-expenses .tab-btn[data-tab="expense-chart"]').click();
     await expect(page.locator('#expense-chart-legend .chart-legend-row').first()).toBeVisible();

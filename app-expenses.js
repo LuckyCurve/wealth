@@ -405,7 +405,7 @@ async function renderExpenseChart() {
   // 重绘回调登记的是**整个渲染函数**：下钻既换清单也换图，只重绘清单会让图留在上一层
   sunburstRerender['expense-chart-legend'] = renderExpenseChart;
   // 桑基节点自带名称与占比，清单行仍可下钻；悬停高亮只在旭日图有对应的扁树下标
-  renderSunburstLegend('expense-chart-legend', view.data, view.total, isSankey ? null : expenseChart);
+  renderSunburstLegend('expense-chart-legend', view.data, view.total, expenseChart, sankey);
 }
 
 // ========== EXPENSE TREND ==========
