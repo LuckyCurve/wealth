@@ -552,11 +552,15 @@ async function chartApply(spec) {
     parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--mo-mid')) || 0.25,
     _reduceMotion
   );
-  // 桑基 series 自带 animationDuration: 1000 / easing linear（会盖过顶层 mo）：不把 mo 也写进 series，
-  // 揭幕撚幕动画既不是 --mo-mid 的长度，也与全站不是同一缓动（实测 900ms 才揭到一半多）。
+  // 桑基 series 自带 animationDuration: 1000 / easing linear（会盖过顶层 mo）。
+  // 只把「开/关」与缓动写进 series：旭日实际跑的也是 series 默认的 1000ms（顶层 mo 的 250ms
+  // 被 series 默认盖住），桑基若改成 250ms 会明显比臆图快一截（用户实测）。两边同为 1s + cubicOut。
   const option = Object.assign({}, spec.option, mo);
   if (isSankeyOption(spec.option)) {
-    option.series = (spec.option.series || []).map(s => (s && s.type === 'sankey') ? Object.assign({}, s, mo) : s);
+    const over = {};
+    if ('animation' in mo) over.animation = mo.animation;
+    if ('animationEasing' in mo) over.animationEasing = mo.animationEasing;
+    option.series = (spec.option.series || []).map(s => (s && s.type === 'sankey') ? Object.assign({}, s, over) : s);
   }
   chart.setOption(option, true);
   return chart;

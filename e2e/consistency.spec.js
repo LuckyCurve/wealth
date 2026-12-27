@@ -1659,15 +1659,17 @@ test.describe('节奏：时长出自同一套 token，图表动画也进系统',
     expect(info.sent.animationDuration, '图表时长应等于 --mo-mid（250ms）').toBe(Math.round(parseFloat(info.mid) * 1000));
     expect(info.sent.animationDuration, '不得沿用库默认 1000ms').not.toBe(1000);
 
-    // 桑基 series 自带 animationDuration: 1000，只给顶层 mo 会被它盖掉（揭幕动画跑回 1s）
+    // 桑基 series 自带 animationDuration: 1000（与旭日默认同速）：不得把顶层 250ms 压下去，
+    // 只带开关与缓动；实际时长验证见真实库探针（两边都解析为 1000ms / cubicOut）。
     await page.locator('#expense-chart-type-sankey').click();
     await page.waitForFunction(() => window.__echartsCalls.lastSeries && window.__echartsCalls.lastSeries[0] && window.__echartsCalls.lastSeries[0].type === 'sankey', null, { timeout: 10000 });
     const sankey = await page.evaluate(() => {
       const s = window.__echartsCalls.lastSeries[0];
-      return { duration: s.animationDuration, easing: s.animationEasing };
+      return { duration: s.animationDuration, easing: s.animationEasing, animation: s.animation };
     });
-    expect(sankey.duration, '桑基的动画时长也要落到 --mo-mid，不得沿用 series 默认 1000ms').toBe(Math.round(parseFloat(info.mid) * 1000));
+    expect(sankey.duration, '桑基不能把 250ms 写进 series：要比臆图慢到同速（两边都是系列默认 1s）').toBeUndefined();
     expect(sankey.easing, '桑基缓动跟全站同向').toBe(info.sent.animationEasing);
+    expect(sankey.animation, '正常动效下桑基动画应开着').toBe(true);
   });
 });
 
