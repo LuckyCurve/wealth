@@ -981,21 +981,18 @@ function buildSankeyOption(sankey, tooltipFormatter, chartW) {
   const w = Number(chartW) > 0 ? Number(chartW) : 520;
   const labelFont = w < 480 ? 9 : 11;
   const labelWidth = Math.max(28, Math.min(80, Math.round(w * 0.32 - labelFont * 5.7)));
-  // 图纸是 1:1：上下各留 4%，其余是列高。节点多时把 gap 收小，否则 (n-1)*gap 吃掉整列、
-  // ECharts 算出的节点高度会变负（实测 72 个明细节点叠成一团黑、越过容器底边）。
+  // 图纸是 1:1：上下各留 4%，其余是列高。每个节点都要写名称 + 占比（再小的项也不藏，用户要求）；
+  // 节点间距至少留出一行字高，小节点的标签才不会叠在一起。节点真的多到放不下时才收窄 gap
+  // （buildSankeyData 封顶后通常 ≤ 12 个），否则 (n-1)*gap 吃掉整列、节点高度会算成负数。
   const usableH = w * 0.92;
   const colCount = {};
   (sankey.nodes || []).forEach(n => { colCount[n.depth] = (colCount[n.depth] || 0) + 1; });
   const maxCol = Math.max(1, ...Object.values(colCount));
-  const nodeGap = Math.max(2, Math.min(10, Math.floor(usableH * 0.3 / Math.max(1, maxCol - 1))));
-  // ECharts 的节点高度 = 金额 / 合计 * (列高 - (列节点数 - 1) * gap)；矮到放不下一行字就不写标签，
-  // 免得相邻标签叠成黑条（悬停 tooltip 里的名称/占比仍在）。
-  const nodeScale = (usableH - (maxCol - 1) * nodeGap) / (Number(sankey.total) || 1);
+  const nodeGap = Math.max(2, Math.min(labelFont + 4, Math.floor(usableH * 0.4 / Math.max(1, maxCol - 1))));
   const labelOf = (p) => {
     const n = meta[p && p.name];
     if (!n) return (p && p.name) || '';
     if (n.depth === 0) return n.display;
-    if (n.value * nodeScale < labelFont) return '';
     // 最右列后面没有下一列压着，可比中列多占用约一个字宽
     const width = n.depth === 2 ? Math.min(80, labelWidth + Math.round(labelFont * 1.3)) : labelWidth;
     return text.truncateLabel(n.display, labelFont, width) + ' ' + n.pct + '%';

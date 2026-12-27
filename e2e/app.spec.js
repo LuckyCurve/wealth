@@ -3168,7 +3168,7 @@ test.describe('分布图的构成清单（与图同源）', () => {
     await expect(page.locator('#expense-chart-total')).toHaveText('¥3,330.50');
   });
 
-  test('全时间桑基：明细过多时封顶并折成「其他」，放不下标签的细节点不写标签', async ({ page }) => {
+  test('全时间桑基：明细过多时封顶并折成「其他」，每个节点都写名称与占比', async ({ page }) => {
     const base = sampleState();
     const many = [];
     for (let d = 1; d <= 60; d++) {
@@ -3195,7 +3195,8 @@ test.describe('分布图的构成清单（与图同源）', () => {
     expect(info.total, '明细节点必须封顶（60 条全铺会把节点高度算成负的）').toBeLessThanOrEqual(1 + 1 + 10);
     expect(info.details).toBe(10);
     expect(info.labels.filter((t) => t.includes('其他')), '尾部折成一枚「其他」并照常标占比').toHaveLength(1);
-    expect(info.labels.filter((t) => t !== '').length, '放不下一行字的细节点不写标签，免得叠成黑条').toBeLessThan(info.details);
+    expect(info.labels.every((t) => /%$/.test(t)), '再小的节点也要写百分比，不能因为放不下就把标签藏起来').toBe(true);
+    expect(info.gap, '节点间距至少留出一行字高，小节点标签不与邻居叠在一起').toBeGreaterThanOrEqual(13);
   });
 
   test('消费分布：清单随月份筛选联动（切月后金额跟着变）', async ({ appPage: page }) => {
