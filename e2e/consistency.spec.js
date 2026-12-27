@@ -1658,6 +1658,16 @@ test.describe('节奏：时长出自同一套 token，图表动画也进系统',
     expect(info.sent.animation, '正常动效下图表动画应开着').toBe(true);
     expect(info.sent.animationDuration, '图表时长应等于 --mo-mid（250ms）').toBe(Math.round(parseFloat(info.mid) * 1000));
     expect(info.sent.animationDuration, '不得沿用库默认 1000ms').not.toBe(1000);
+
+    // 桑基 series 自带 animationDuration: 1000，只给顶层 mo 会被它盖掉（揭幕动画跑回 1s）
+    await page.locator('#expense-chart-type-sankey').click();
+    await page.waitForFunction(() => window.__echartsCalls.lastSeries && window.__echartsCalls.lastSeries[0] && window.__echartsCalls.lastSeries[0].type === 'sankey', null, { timeout: 10000 });
+    const sankey = await page.evaluate(() => {
+      const s = window.__echartsCalls.lastSeries[0];
+      return { duration: s.animationDuration, easing: s.animationEasing };
+    });
+    expect(sankey.duration, '桑基的动画时长也要落到 --mo-mid，不得沿用 series 默认 1000ms').toBe(Math.round(parseFloat(info.mid) * 1000));
+    expect(sankey.easing, '桑基缓动跟全站同向').toBe(info.sent.animationEasing);
   });
 });
 

@@ -1257,6 +1257,42 @@ test.describe('消费月份图（日历）', () => {
     await expect(panel).toBeHidden();
   });
 
+  test('日详情只跟日历走：明细的搜索/标签筛选不改内容也不重建它', async ({ appPage: page }) => {
+    await page.evaluate(() => setExpenseFilter({ gridMonth: '2026-01' }));
+    await page.locator('#month-grid .mg-cell[data-date="2026-01-05"]').click();
+    const panel = page.locator('#day-panel');
+    await expect(panel).toBeVisible();
+    await expect(panel.locator('.day-panel-head')).toContainText('1 笔');
+    await expect(panel.locator('.day-panel-head')).toContainText('¥88.50');
+    await page.evaluate(() => {
+      window.__dayHead = document.querySelector('#day-panel .day-panel-head');
+      window.__gridCell = document.querySelector('#month-grid .mg-cell[data-date="2026-01-05"]');
+    });
+
+    await openExpenseTable(page);
+    await page.fill('#expense-search', '房租');
+    await expect(page.locator('#expenses-rows .asset-row')).toHaveCount(1);
+    await expect(panel.locator('.day-panel-head')).toContainText('¥88.50');
+    await expect(panel.locator('.asset-row:not(.list-head)')).toHaveCount(1);
+    const sameAfterSearch = await page.evaluate(() => ({
+      head: document.querySelector('#day-panel .day-panel-head') === window.__dayHead,
+      cell: document.querySelector('#month-grid .mg-cell[data-date="2026-01-05"]') === window.__gridCell,
+    }));
+    expect(sameAfterSearch.head, '输入搜索不该重建日详情（会打断悬停与正在看的当天记录）').toBe(true);
+    expect(sameAfterSearch.cell, '输入搜索不该重建月历格子').toBe(true);
+
+    await page.fill('#expense-search', '不存在这个词');
+    await expect(page.locator('#expenses-list')).toBeHidden();
+    await expect(panel).toBeVisible();
+    await expect(panel.locator('.day-panel-head')).toContainText('¥88.50');
+
+    await page.fill('#expense-search', '');
+    const tagVal = await page.locator('#expense-tag-filter option').nth(2).getAttribute('value');
+    await page.selectOption('#expense-tag-filter', tagVal);
+    await expect(panel.locator('.day-panel-head')).toContainText('¥88.50');
+    await expect(panel.locator('.asset-row:not(.list-head)')).toHaveCount(1);
+  });
+
   test('点空格子直接开录入，日期预填那天', async ({ page }) => {
     await openWith(page, pastState());
     await page.evaluate((n) => shiftMonthGrid(-n), 12);
@@ -3093,6 +3129,73 @@ test.describe('分布图的构成清单（与图同源）', () => {
     await page.locator('#expense-chart-type-sunburst').click();
     await expect.poll(() => page.evaluate(() => window.__echartsCalls.lastSeries[0].type)).toBe('sunburst');
     await expect(page.locator('#expense-chart-legend .chart-legend-row')).toHaveCount(2);
+  });
+
+  test('桑基下钻/返回每次都重放动画：换数据前先 clear 重建视图（旭日不需要）', async ({ appPage: page }) => {
+    await gotoAssets(page, 'chart');
+    await expect.poll(() => page.evaluate(() => window.__echartsCalls && window.__echartsCalls.lastSeries && window.__echartsCalls.lastSeries[0] && window.__echartsCalls.lastSeries[0].type)).toBe('sunburst');
+    await page.locator('#chart-type-sankey').click();
+    await expect.poll(() => page.evaluate(() => window.__echartsCalls.lastSeries[0].type)).toBe('sankey');
+
+    const clears = () => page.evaluate(() => (window.__echartsCalls.clear || []).filter((id) => id === 'sunburst-chart').length);
+    const before = await clears();
+    await page.locator('#chart-legend .chart-legend-row').first().click();
+    await expect.poll(() => page.evaluate(() => window.__echartsCalls.lastSeries[0].data.length)).toBe(4);
+    const afterDrill = await clears();
+    expect(afterDrill, '桑基下钻前要清一次实例：ECharts 桑基视图复用后不再播揭幕动画').toBeGreaterThan(before);
+
+    await page.locator('#chart-legend-head .legend-back').click();
+    await expect.poll(() => page.evaluate(() => window.__echartsCalls.lastSeries[0].data.length)).toBe(6);
+    expect(await clears(), '返回也要重放同样的动画').toBeGreaterThan(afterDrill);
+
+    await page.locator('#chart-type-sunburst').click();
+    await expect.poll(() => page.evaluate(() => window.__echartsCalls.lastSeries[0].type)).toBe('sunburst');
+    const beforeSunburst = await clears();
+    await page.locator('#chart-legend .chart-legend-row').first().click();
+    await expect.poll(() => page.evaluate(() => window.__echartsCalls.sunburstData)).toEqual(['CNY']);
+    expect(await clears(), '旭日扇区自己会动，不该多清一次实例').toBe(beforeSunburst);
+  });
+
+  test('消费分布：选「全部时间」后换页签回来不被弹回最新月', async ({ appPage: page }) => {
+    const tab = (t) => page.locator(`#tabs-expenses .tab-btn[data-tab="${t}"]`).click();
+    await tab('expense-chart');
+    await expect(page.locator('#expense-chart-month-select')).toHaveValue('2026-02');
+    await page.selectOption('#expense-chart-month-select', '');
+    await expect(page.locator('#expense-chart-total')).toHaveText('¥3,330.50');
+    await tab('expenses');
+    await tab('expense-chart');
+    await expect(page.locator('#expense-chart-month-select'), '用户选的「全部时间」是明确选择，不该被重新默认').toHaveValue('');
+    await expect(page.locator('#expense-chart-total')).toHaveText('¥3,330.50');
+  });
+
+  test('全时间桑基：明细过多时封顶并折成「其他」，放不下标签的细节点不写标签', async ({ page }) => {
+    const base = sampleState();
+    const many = [];
+    for (let d = 1; d <= 60; d++) {
+      many.push({ id: 'm-' + d, date: '2026-01-' + String((d % 28) + 1).padStart(2, '0'), amount: 10, note: '小项 ' + d, tags: { 'ec-pay': '支付宝', 'ec-type': '餐饮' } });
+    }
+    await openWith(page, { ...base, expenses: many });
+    await page.locator('#tabs-expenses .tab-btn[data-tab="expense-chart"]').click();
+    await expect.poll(() => page.evaluate(() => window.__echartsCalls && window.__echartsCalls.lastSeries && window.__echartsCalls.lastSeries[0] && window.__echartsCalls.lastSeries[0].type)).toBe('sunburst');
+    await page.selectOption('#expense-chart-month-select', '');
+    await page.locator('#expense-chart-type-sankey').click();
+    await expect.poll(() => page.evaluate(() => window.__echartsCalls.lastSeries[0].type)).toBe('sankey');
+
+    const info = await page.evaluate(() => {
+      const s = window.__echartsCalls.lastSeries[0];
+      const label = s.label.formatter;
+      const details = s.data.filter((n) => n.depth === 2);
+      return {
+        total: s.data.length,
+        details: details.length,
+        labels: details.map((n) => label({ name: n.name })),
+        gap: s.nodeGap,
+      };
+    });
+    expect(info.total, '明细节点必须封顶（60 条全铺会把节点高度算成负的）').toBeLessThanOrEqual(1 + 1 + 10);
+    expect(info.details).toBe(10);
+    expect(info.labels.filter((t) => t.includes('其他')), '尾部折成一枚「其他」并照常标占比').toHaveLength(1);
+    expect(info.labels.filter((t) => t !== '').length, '放不下一行字的细节点不写标签，免得叠成黑条').toBeLessThan(info.details);
   });
 
   test('消费分布：清单随月份筛选联动（切月后金额跟着变）', async ({ appPage: page }) => {

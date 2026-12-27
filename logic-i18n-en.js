@@ -507,7 +507,7 @@
     '小票已打开，可另存为': 'Receipt opened — save it if you want',
     '谢谢惠顾': 'Thank you',
     '{n} 件': '{n} items',
-    '{n} 笔': '{n} entries',
+    '{n} 笔': [ '{n} entry', '{n} entries' ],
     '这天没有记录': 'No entries that day',
     '未来的日子': 'Still to come',
     '{m} 月 {d} 日': '{m}/{d}',

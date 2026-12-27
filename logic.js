@@ -2032,6 +2032,11 @@
     return 0;
   }
 
+  // 桑基明细节点的总量预算：全时间（一整本账）时明细能上百条，挤在同一列会把节点高度吃成负数、
+  // 标签叠成一团黑（实测 72 条就糊了）。每个分类只留金额最大的前几条，剩下的并成一枚「其他」
+  // 节点（金额与占比照实累加）；分类多时每类至少留 2 枚，不把分类自己挤没。
+  const SANKEY_DETAIL_BUDGET = 10;
+
   // 桑基图三列数据：100% 合计 → 分类 → 明细。节点 name 必须全局唯一（ECharts 按 name 认节点，
   // 同名明细分属不同分类、或分类与该分类下明细同名时会被并成一个），显示名与占比另存。
   // 占比分母一律取合计（与左侧 100% 同源）；total 缺省时由数据自身求和。
@@ -2040,6 +2045,7 @@
     const sum = Number(total) > 0 ? Number(total) : list.reduce((s, n) => s + nodeValue(n), 0);
     const nodes = [{ name: 'total', depth: 0, display: '100%', pct: '100', value: sum, color: null, parent: '' }];
     const links = [];
+    const perCat = Math.max(2, Math.floor(SANKEY_DETAIL_BUDGET / Math.max(1, list.length)));
     list.forEach((cat, ci) => {
       const catId = 'c' + ci;
       const cv = nodeValue(cat);
@@ -2050,15 +2056,28 @@
       });
       links.push({ source: 'total', target: catId, value: cv });
       const kids = (cat && Array.isArray(cat.children)) ? cat.children : [];
-      kids.forEach((kid, ki) => {
-        const kidId = catId + '-' + ki;
-        const kv = nodeValue(kid);
+      const ranked = kids.map((kid, ki) => ({ kid, ki, v: nodeValue(kid) }));
+      let kept = ranked;
+      let rest = null;
+      if (ranked.length > perCat) {
+        const byValue = ranked.slice().sort((a, b) => (b.v - a.v) || (a.ki - b.ki));
+        const keep = new Set(byValue.slice(0, perCat - 1).map(x => x.ki));
+        kept = ranked.filter(x => keep.has(x.ki)); // 留下的保持原顺序，颜色/次序不跳
+        rest = { value: 0, count: 0 };
+        byValue.slice(perCat - 1).forEach(x => { rest.value += x.v; rest.count += 1; });
+      }
+      const pushDetail = (name, display, value, color) => {
         nodes.push({
-          name: kidId, depth: 2, display: (kid && kid.name) || '', pct: pctStr(kv, sum), value: kv,
-          color: (kid && kid.itemStyle && kid.itemStyle.color) || null, parent: catName,
+          name, depth: 2, display, pct: pctStr(value, sum), value,
+          color: color || null, parent: catName,
         });
-        links.push({ source: catId, target: kidId, value: kv });
+        links.push({ source: catId, target: name, value });
+      };
+      kept.forEach(({ kid, ki }) => {
+        pushDetail(catId + '-' + ki, (kid && kid.name) || '', nodeValue(kid),
+          kid && kid.itemStyle && kid.itemStyle.color);
       });
+      if (rest) pushDetail(catId + '-rest', t('其他'), rest.value, null);
     });
     return { nodes, links, total: sum };
   }

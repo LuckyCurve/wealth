@@ -4,23 +4,35 @@ const DAY_PRESS_MS = 450;
 let dayPress = null;
 let pressFiredAt = 0;
 
+// 渲染结果没变就不碰 DOM：明细的搜索/标签筛选每敲一个键都会走 renderExpenses → renderMonthGrid，
+// 整张月历与日详情被重建会打断悬停与正在看的当天记录（日历只吃 state.expenses / 月份 / 选中日，
+// 与明细筛选无关）。
+function writeHtmlIfChanged(el, html) {
+  if (!el || el.__html === html) return false;
+  el.innerHTML = html;
+  el.__html = html;
+  return true;
+}
+
 function renderMonthGrid() {
   const grid = document.getElementById('month-grid');
   if (!grid) return;
   const month = expenseFilters.gridMonth || date.getCurrentMonth();
   const view = monthGrid.build(state.expenses, month, monthGridMode, date.getLocalDateStr());
   if (!view) {
-    grid.innerHTML = '';
+    if (grid.__html !== '') { grid.innerHTML = ''; grid.__html = ''; }
     renderDayPanel();
     return;
   }
   const label = document.getElementById('month-grid-label');
   const summary = document.getElementById('month-grid-summary');
-  if (label) label.textContent = date.monthLabel(month);
+  const labelText = date.monthLabel(month);
+  if (label && label.textContent !== labelText) label.textContent = labelText;
   if (summary) {
     const parts = [i18n.t('{n} 笔', { n: view.count })];
     if (view.amount > 0) parts.push(money.formatCNY(view.amount));
-    summary.textContent = parts.join(' · ');
+    const summaryText = parts.join(' · ');
+    if (summary.textContent !== summaryText) summary.textContent = summaryText;
   }
   // 漏记提醒单独一枚：它是警示，不与「几笔 · 多少钱」挤成同一串读数
   const gapEl = document.getElementById('month-grid-gap');
@@ -29,11 +41,12 @@ function renderMonthGrid() {
     const limit = expense.normalizeGapDays(state.expenseGapDays);
     const show = gap != null && limit > 0 && gap >= limit;
     gapEl.style.display = show ? '' : 'none';
-    gapEl.textContent = show ? i18n.t('已连续 {n} 天没有记录', { n: gap }) : '';
+    const gapText = show ? i18n.t('已连续 {n} 天没有记录', { n: gap }) : '';
+    if (gapEl.textContent !== gapText) gapEl.textContent = gapText;
   }
   if (selectedDay && selectedDay.slice(0, 7) !== month) selectedDay = '';
   const today = date.getLocalDateStr();
-  grid.innerHTML = view.weeks.map(week => week.map(cell => {
+  const gridHtml = view.weeks.map(week => week.map(cell => {
     if (!cell) return '<span class="mg-cell is-blank"></span>';
     const label = monthGrid.cellText(cell);
     const value = monthGrid.cellValue(cell, monthGridMode);
@@ -41,6 +54,7 @@ function renderMonthGrid() {
     const click = cell.future ? ' disabled' : ` data-date="${cell.date}" onclick="selectDay('${cell.date}')"`;
     return `<button type="button" class="mg-cell${at}" data-lv="${cell.level}"${click} title="${text.esc(label)}" aria-label="${text.esc(label)}"><span class="mg-in"><span class="mg-day">${cell.day}</span><span class="mg-val">${text.esc(value)}</span></span></button>`;
   }).join('')).join('');
+  writeHtmlIfChanged(grid, gridHtml);
   renderDayPanel();
 }
 
@@ -70,7 +84,7 @@ function renderDayPanel() {
   if (!items.length) {
     selectedDay = '';
     box.style.display = 'none';
-    box.innerHTML = '';
+    if (box.__html !== '') { box.innerHTML = ''; box.__html = ''; }
     return;
   }
   const total = items.reduce((sum, e) => sum + e.amount, 0);
@@ -97,7 +111,7 @@ function renderDayPanel() {
     ];
   });
   box.style.display = '';
-  box.innerHTML = `<div class="day-panel-head">
+  writeHtmlIfChanged(box, `<div class="day-panel-head">
       <span class="t-body">${text.esc(head)}</span>
       <div class="day-panel-actions">
         <button type="button" class="btn-ghost btn-xs" onclick="exportDayReceipt('${selectedDay}')">${i18n.t('小票')}</button>
@@ -109,7 +123,7 @@ function renderDayPanel() {
       { html: i18n.t('备注') },
       { html: i18n.t('标签') },
       { html: '' },
-    ], rows);
+    ], rows));
 }
 
 function setMonthGridMode(mode) {

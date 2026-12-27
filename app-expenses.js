@@ -320,12 +320,18 @@ function setExpenseChartMode(mode) {
   setSegMode('expense-chart-type-sunburst', 'expense-chart-type-sankey', mode, 'sunburst', 'sankey', renderExpenseChart);
 }
 
+// 月份只在第一次进页签时默认最近一个月；之后「全部时间」（值为空串）是用户明确选的，
+// 每次回页签都重置回最新月会把 all time 的选择胶掉。
+let expenseChartMonthInited = false;
 function populateExpenseChartSelects() {
   fillCategorySelect('expense-chart-category-select', state.expenseCategories);
 
   const months = expense.expenseMonths(state.expenses);
   const monthSel = fillMonthSelect('expense-chart-month-select', months);
-  if (monthSel && !monthSel.value && months.length > 0) monthSel.value = months[0];
+  if (!expenseChartMonthInited && monthSel) {
+    expenseChartMonthInited = true;
+    if (!monthSel.value && months.length > 0) monthSel.value = months[0];
+  }
 }
 
 async function renderExpenseChart() {

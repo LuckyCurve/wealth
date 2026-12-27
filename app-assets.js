@@ -521,7 +521,15 @@ function chartSlot(get, set) {
   return { get: get, set: set };
 }
 
+// 桑基图只在**首次**绘制播揭幕动画：ECharts 5 的 SankeyView 靠 `!this._data` 决定要不要挂
+// 揭示用的 clipPath，下钻/返回复用同一个视图（notMerge=true 也不重建它），于是「点右边构成 /
+// 返回」没有动画。清一次实例（监听与尺寸观察都留在实例上）再 setOption 会重建视图，每次都重放。
+function isSankeyOption(option) {
+  return ((option && option.series) || []).some(s => s && s.type === 'sankey');
+}
+
 async function chartApply(spec) {
+  const hadChart = !!spec.slot.get();
   let chart = spec.slot.get();
   if (!chart) {
     if (!(await ensureEChartsReady())) return null;
@@ -537,13 +545,20 @@ async function chartApply(spec) {
     }
   }
   chart.dispatchAction({ type: 'downplay' });
+  if (hadChart && isSankeyOption(spec.option)) chart.clear();
   // 图表动画也进节奏系统（真库不认 prefers-reduced-motion）；判据在 logic.js chart.motion，这里只喂 CSS token。
   // 不能写 chart.motion：本函数的局部 chart 是 ECharts 实例（实翻过：整页图表全灭）。
   const mo = motion.chartMotion(
     parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--mo-mid')) || 0.25,
     _reduceMotion
   );
-  chart.setOption(Object.assign({}, spec.option, mo), true);
+  // 桑基 series 自带 animationDuration: 1000 / easing linear（会盖过顶层 mo）：不把 mo 也写进 series，
+  // 揭幕撚幕动画既不是 --mo-mid 的长度，也与全站不是同一缓动（实测 900ms 才揭到一半多）。
+  const option = Object.assign({}, spec.option, mo);
+  if (isSankeyOption(spec.option)) {
+    option.series = (spec.option.series || []).map(s => (s && s.type === 'sankey') ? Object.assign({}, s, mo) : s);
+  }
+  chart.setOption(option, true);
   return chart;
 }
 
@@ -962,10 +977,21 @@ function buildSankeyOption(sankey, tooltipFormatter, chartW) {
   const w = Number(chartW) > 0 ? Number(chartW) : 520;
   const labelFont = w < 480 ? 9 : 11;
   const labelWidth = Math.max(28, Math.min(80, Math.round(w * 0.32 - labelFont * 5.7)));
+  // 图纸是 1:1：上下各留 4%，其余是列高。节点多时把 gap 收小，否则 (n-1)*gap 吃掉整列、
+  // ECharts 算出的节点高度会变负（实测 72 个明细节点叠成一团黑、越过容器底边）。
+  const usableH = w * 0.92;
+  const colCount = {};
+  (sankey.nodes || []).forEach(n => { colCount[n.depth] = (colCount[n.depth] || 0) + 1; });
+  const maxCol = Math.max(1, ...Object.values(colCount));
+  const nodeGap = Math.max(2, Math.min(10, Math.floor(usableH * 0.3 / Math.max(1, maxCol - 1))));
+  // ECharts 的节点高度 = 金额 / 合计 * (列高 - (列节点数 - 1) * gap)；矮到放不下一行字就不写标签，
+  // 免得相邻标签叠成黑条（悬停 tooltip 里的名称/占比仍在）。
+  const nodeScale = (usableH - (maxCol - 1) * nodeGap) / (Number(sankey.total) || 1);
   const labelOf = (p) => {
     const n = meta[p && p.name];
     if (!n) return (p && p.name) || '';
     if (n.depth === 0) return n.display;
+    if (n.value * nodeScale < labelFont) return '';
     // 最右列后面没有下一列压着，可比中列多占用约一个字宽
     const width = n.depth === 2 ? Math.min(80, labelWidth + Math.round(labelFont * 1.3)) : labelWidth;
     return text.truncateLabel(n.display, labelFont, width) + ' ' + n.pct + '%';
@@ -976,7 +1002,7 @@ function buildSankeyOption(sankey, tooltipFormatter, chartW) {
     series: [{
       type: 'sankey',
       left: '4%', right: '32%', top: '4%', bottom: '4%',
-      nodeWidth: 12, nodeGap: 10, layoutIterations: 0,
+      nodeWidth: 12, nodeGap, layoutIterations: 0,
       emphasis: { focus: 'adjacency' },
       label: { position: 'right', color: th.fg, fontFamily: CHART_FONT, fontSize: labelFont, formatter: labelOf },
       lineStyle: { color: 'gradient', opacity: 0.24, curveness: 0.5 },
