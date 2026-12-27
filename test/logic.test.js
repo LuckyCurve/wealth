@@ -1020,24 +1020,31 @@ describe('图表数据构造 buildSunburstData / pctStr / percentSeriesData', ()
     assert.strictEqual(out.nodes[4].parent, 'B');
   });
 
-  test('buildSankeyData 明细过多时把尾部并成「其他」：金额与占比照实累加，节点数封顶', () => {
-    const kids = Array.from({ length: 10 }, (_, i) => ({ name: 'd' + i, value: (i + 1) * 10 }));
+  test('buildSankeyData 明细全部列出（不折「其他」）：节点、流量与占比一条不少', () => {
+    const kids = Array.from({ length: 24 }, (_, i) => ({ name: 'd' + i, value: i + 1 }));
     const data = [
       { name: 'A', itemStyle: { color: '#aa0000' }, children: kids },
       { name: 'B', itemStyle: { color: '#00bb00' }, children: [{ name: 'only', value: 100 }] },
     ];
-    // 两个分类 → 每类 floor(10 / 2) = 5 个节点（金额最大的 4 条明细 + 1 枚「其他」）
-    const out = L.chartData.buildSankeyData(data, 650);
+    const total = 300 + 100;
+    const out = L.chartData.buildSankeyData(data, total);
     const aDetails = out.nodes.filter(n => n.parent === 'A' && n.depth === 2);
-    assert.strictEqual(aDetails.length, 5, '全时间下明细几十条会把桑基挤成黑块，节点数必须封顶');
-    assert.deepStrictEqual(aDetails.map(n => n.display), ['d6', 'd7', 'd8', 'd9', '其他']);
-    assert.strictEqual(aDetails[4].value, 210, '被并掉的 6 条（10+20+…+60）金额照实累加');
-    assert.strictEqual(aDetails[4].pct, '32.3', '占比分母仍是全局合计');
-    assert.strictEqual(out.nodes.filter(n => n.parent === 'B').length, 1, '未超预算的分类不生成「其他」');
-    const outLinks = out.links.filter(l => l.source === 'c0');
-    assert.strictEqual(outLinks.reduce((s, l) => s + l.value, 0), 550, '分出去的流量之和等于分类值');
+    assert.strictEqual(aDetails.length, 24, '每一项都要在图上，不折成「其他」');
+    assert.ok(aDetails.every(n => n.display !== '其他'));
+    assert.strictEqual(out.links.filter(l => l.source === 'c0').length, 24);
     const names = out.nodes.map(n => n.name);
-    assert.strictEqual(new Set(names).size, names.length, '「其他」节点的 name 也必须全局唯一');
+    assert.strictEqual(new Set(names).size, names.length, '节点 name 仍须全局唯一');
+  });
+
+  test('sankeyHeight：节点少的月份仍用方图高度，节点多时按最高列长高到每节点一行字高', () => {
+    assert.strictEqual(L.chartData.sankeyHeight({ nodes: [] }, 520), 520);
+    const few = { nodes: [{ depth: 0 }, { depth: 1 }, { depth: 2 }, { depth: 2 }] };
+    assert.strictEqual(L.chartData.sankeyHeight(few, 520), 520, '几项时保持正方图纸');
+    const many = { nodes: Array.from({ length: 60 }, () => ({ depth: 2 })) };
+    const h = L.chartData.sankeyHeight(many, 520);
+    assert.ok(h > 520, '60 个明细节点必须长高');
+    assert.ok(h * 0.92 / 60 >= 18, '每节点至少分到一行字高（18px）');
+    assert.strictEqual(L.chartData.sankeyHeight({ nodes: Array.from({ length: 3 }, () => ({ depth: 2 })) }, 350), 350, '窄屏方图高度跟随宽度');
   });
 
   test('buildSankeyData 边界：total 缺省按数据求和 / 空数据只剩根 / 脏入参不抛错', () => {

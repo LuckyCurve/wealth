@@ -73,6 +73,7 @@ async function renderChart() {
   const option = isSankey
     ? buildSankeyOption(sankey, p => sankeyTooltipContent(p, th, sankey), chartEl.clientWidth)
     : buildSunburstOption(view.data, p => sunburstTooltipContent(p, th, view.total));
+  syncChartCanvasHeight(chartEl, isSankey ? sankey : null);
   if (!(await chartApply({
     slot: chartSlot(() => chart, v => chart = v),
     el: chartEl,

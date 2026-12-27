@@ -3168,7 +3168,7 @@ test.describe('分布图的构成清单（与图同源）', () => {
     await expect(page.locator('#expense-chart-total')).toHaveText('¥3,330.50');
   });
 
-  test('全时间桑基：明细过多时封顶并折成「其他」，每个节点都写名称与占比', async ({ page }) => {
+  test('全时间桑基：明细全部列出不折「其他」，图纸按节点数长高，每个节点都写名称与占比', async ({ page }) => {
     const base = sampleState();
     const many = [];
     for (let d = 1; d <= 60; d++) {
@@ -3185,18 +3185,29 @@ test.describe('分布图的构成清单（与图同源）', () => {
       const s = window.__echartsCalls.lastSeries[0];
       const label = s.label.formatter;
       const details = s.data.filter((n) => n.depth === 2);
+      const canvas = document.getElementById('expense-sunburst-chart').closest('.chart-canvas');
       return {
         total: s.data.length,
         details: details.length,
         labels: details.map((n) => label({ name: n.name })),
         gap: s.nodeGap,
+        canvasH: Math.round(canvas.getBoundingClientRect().height),
+        canvasW: Math.round(canvas.getBoundingClientRect().width),
       };
     });
-    expect(info.total, '明细节点必须封顶（60 条全铺会把节点高度算成负的）').toBeLessThanOrEqual(1 + 1 + 10);
-    expect(info.details).toBe(10);
-    expect(info.labels.filter((t) => t.includes('其他')), '尾部折成一枚「其他」并照常标占比').toHaveLength(1);
+    expect(info.details, '明细 60 条全部要列出，不折「其他」').toBe(60);
+    expect(info.labels.some((t) => t.includes('其他')), '桑基里不得出现「其他」节点').toBe(false);
     expect(info.labels.every((t) => /%$/.test(t)), '再小的节点也要写百分比，不能因为放不下就把标签藏起来').toBe(true);
     expect(info.gap, '节点间距至少留出一行字高，小节点标签不与邻居叠在一起').toBeGreaterThanOrEqual(13);
+    expect(info.canvasH, '60 个明细节点装不进 520 方图，图纸必须长高').toBeGreaterThan(info.canvasW);
+
+    await page.locator('#expense-chart-type-sunburst').click();
+    await expect.poll(() => page.evaluate(() => window.__echartsCalls.lastSeries[0].type)).toBe('sunburst');
+    const backH = await page.evaluate(() => {
+      const canvas = document.getElementById('expense-sunburst-chart').closest('.chart-canvas');
+      return { w: Math.round(canvas.getBoundingClientRect().width), h: Math.round(canvas.getBoundingClientRect().height) };
+    });
+    expect(backH.h, '切回旭日要恢复 1:1 方图').toBe(backH.w);
   });
 
   test('消费分布：清单随月份筛选联动（切月后金额跟着变）', async ({ appPage: page }) => {

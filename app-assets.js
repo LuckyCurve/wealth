@@ -528,6 +528,15 @@ function isSankeyOption(option) {
   return ((option && option.series) || []).some(s => s && s.type === 'sankey');
 }
 
+// 桑基明细全列出来时图纸要长高（见 logic.js sankeyHeight）；切回旭日恢复 1:1 方图。
+function syncChartCanvasHeight(chartEl, sankey) {
+  const canvas = chartEl && chartEl.closest ? chartEl.closest('.chart-canvas') : null;
+  if (!canvas) return;
+  if (!sankey) { canvas.style.removeProperty('height'); return; }
+  const w = chartEl.clientWidth || canvas.clientWidth || 520;
+  canvas.style.height = chartData.sankeyHeight(sankey, w) + 'px';
+}
+
 async function chartApply(spec) {
   const hadChart = !!spec.slot.get();
   let chart = spec.slot.get();
@@ -546,6 +555,10 @@ async function chartApply(spec) {
   }
   chart.dispatchAction({ type: 'downplay' });
   if (hadChart && isSankeyOption(spec.option)) chart.clear();
+  // 容器刚被换过高度（桑基/旭日互换）时先同步 resize：ResizeObserver 晚一帧，
+  // 迟了这一步 setOption 仍按旧高度布局，下一帧又要重排一次。
+  if (chart.getWidth && chart.getHeight && spec.el.clientWidth && spec.el.clientHeight &&
+      (chart.getWidth() !== spec.el.clientWidth || chart.getHeight() !== spec.el.clientHeight)) chart.resize();
   // 图表动画也进节奏系统（真库不认 prefers-reduced-motion）；判据在 logic.js chart.motion，这里只喂 CSS token。
   // 不能写 chart.motion：本函数的局部 chart 是 ECharts 实例（实翻过：整页图表全灭）。
   const mo = motion.chartMotion(
@@ -981,14 +994,9 @@ function buildSankeyOption(sankey, tooltipFormatter, chartW) {
   const w = Number(chartW) > 0 ? Number(chartW) : 520;
   const labelFont = w < 480 ? 9 : 11;
   const labelWidth = Math.max(28, Math.min(80, Math.round(w * 0.32 - labelFont * 5.7)));
-  // 图纸是 1:1：上下各留 4%，其余是列高。每个节点都要写名称 + 占比（再小的项也不藏，用户要求）；
-  // 节点间距至少留出一行字高，小节点的标签才不会叠在一起。节点真的多到放不下时才收窄 gap
-  // （buildSankeyData 封顶后通常 ≤ 12 个），否则 (n-1)*gap 吃掉整列、节点高度会算成负数。
-  const usableH = w * 0.92;
-  const colCount = {};
-  (sankey.nodes || []).forEach(n => { colCount[n.depth] = (colCount[n.depth] || 0) + 1; });
-  const maxCol = Math.max(1, ...Object.values(colCount));
-  const nodeGap = Math.max(2, Math.min(labelFont + 4, Math.floor(usableH * 0.4 / Math.max(1, maxCol - 1))));
+  // 每个节点都要写名称 + 占比（再小的项也不藏，用户要求）；节点间距留出一行字高，
+  // 小节点标签才不会叠在一起（图纸高度由 syncChartCanvasHeight → sankeyHeight 按节点数拉长）。
+  const nodeGap = labelFont + 4;
   const labelOf = (p) => {
     const n = meta[p && p.name];
     if (!n) return (p && p.name) || '';
